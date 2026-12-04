@@ -17,6 +17,7 @@ Calculadora web estática para registrar turnos y controlar el cumplimiento de u
 - Los excedentes de una semana compensan primero los faltantes registrados de esa misma semana. Luego, los faltantes netos se acumulan por mes y se muestran como descuento estimado al alcanzar 59 minutos.
 - El modo de recuperación semanal permite definir un día de inicio y uno de fin. Dentro de ese período se acumulan las horas extra reales de cada día, sin exigir una cantidad fija diaria, hasta completar las 8 horas de un viernes o las 9 horas de otro día.
 - El seguimiento semanal incluye un detalle día a día de las horas asignadas y efectivamente recuperadas. En el gráfico diario, la recuperación se identifica con un color diferente al de la jornada normal.
+- El detalle también muestra como referencia las horas esperadas de recuperación (30 minutos por día hábil), sin imponer ese valor al cálculo real: si un día se recuperan más horas, todo el excedente cuenta para el objetivo semanal.
 - Persistencia automática en `localStorage` del navegador.
 - Exportación mensual en `JSON` (para versionar en GitHub) y `CSV` (compatible con Excel).
 - Importación de un JSON previamente exportado para continuar el registro en otro dispositivo.

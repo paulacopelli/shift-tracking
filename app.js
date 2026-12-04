@@ -2,6 +2,7 @@ const STORAGE_KEY = "turnario-shifts-v1";
 const WEEK_MODES_KEY = `${STORAGE_KEY}-week-modes`;
 const RECOVERY_GOAL_KEY = `${STORAGE_KEY}-recovery-goal`;
 const WORK_WEEK = 44 * 60;
+const RECOVERY_PER_DAY = 30;
 const DEFAULT_START = "09:00";
 let activeMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let shifts = loadShifts();
@@ -51,11 +52,14 @@ function getRecoveryEarnedForWeek(start) {
   if (!isRecoveryWeek(start)) return 0;
   const net = weekDates(start).filter((date) => isRecoveryDate(date, start)).reduce((total, date) => {
     const balance = getRecordedDayBalance(date);
-    return total + (balance ?? 0);
+    return total + Math.max(0, balance ?? 0);
   }, 0);
   return Math.min(recoveryGoalMinutes, Math.max(0, net));
 }
 function getDailyExpected(date) { return expectedForDate(date); }
+function getRecoveryExpectedForDate(date) {
+  return isRecoveryWeek(date) && isRecoveryDate(date) && expectedForDate(date) > 0 ? RECOVERY_PER_DAY : 0;
+}
 function getRecoveryEarnedForDate(date) {
   if (!isRecoveryWeek(date) || !isRecoveryDate(date) || expectedForDate(date) === 0) return 0;
   const balance = getRecordedDayBalance(date);
@@ -171,12 +175,12 @@ function renderWeek() {
   $("recovery-progress").textContent = recovered >= recoveryGoalMinutes ? "Objetivo de recuperación alcanzado." : `${formatMinutes(recovered)} recuperadas de ${formatMinutes(recoveryGoalMinutes)}.`;
   const range = recoveryRange(start);
   $("recovery-start").value = dateKey(range.start); $("recovery-end").value = dateKey(range.end);
-  $("week-days").innerHTML = dates.map((date) => { const shift = shifts[dateKey(date)]; const mins = shiftMinutes(shift); const creditedDay = creditedMinutes(date, shift, expectedForDate(date)); const expected = expectedForDate(date); const recoveryEarned = getRecoveryEarnedForDate(date); const chartTotal = Math.max(creditedDay, expected) + recoveryEarned; const normalWidth = chartTotal ? Math.min(100, Math.min(creditedDay, expected) / chartTotal * 100) : 0; const recoveryWidth = chartTotal ? Math.min(100 - normalWidth, recoveryEarned / chartTotal * 100) : 0; const label = new Intl.DateTimeFormat("es-AR", { weekday: "short" }).format(date).replace(".", "").slice(0, 3).toUpperCase(); return `<div class="week-day"><span class="weekday">${label}</span><span class="bar"><i style="width:${normalWidth}%"></i><b style="width:${recoveryWidth}%"></b></span><span class="hours">${shift?.commission ? "COM" : shift?.holiday ? "FER" : shift?.online ? "ONL" : shift?.leave ? "LIC" : mins ? formatMinutes(mins) : "—"}</span></div>`; }).join("");
+  $("week-days").innerHTML = dates.map((date) => { const shift = shifts[dateKey(date)]; const mins = shiftMinutes(shift); const creditedDay = creditedMinutes(date, shift, expectedForDate(date)); const expected = expectedForDate(date); const recoveryEarned = getRecoveryEarnedForDate(date); const chartTotal = Math.max(creditedDay, expected); const normalWidth = chartTotal ? Math.min(100, Math.min(creditedDay, expected) / chartTotal * 100) : 0; const recoveryWidth = chartTotal ? Math.min(100 - normalWidth, recoveryEarned / chartTotal * 100) : 0; const label = new Intl.DateTimeFormat("es-AR", { weekday: "short" }).format(date).replace(".", "").slice(0, 3).toUpperCase(); return `<div class="week-day"><span class="weekday">${label}</span><span class="bar"><i style="width:${normalWidth}%"></i><b style="width:${recoveryWidth}%"></b></span><span class="hours">${shift?.commission ? "COM" : shift?.holiday ? "FER" : shift?.online ? "ONL" : shift?.leave ? "LIC" : mins ? formatMinutes(mins) : "—"}</span></div>`; }).join("");
   renderRecoveryDetails(start);
 }
 function renderRecoveryDetails(start) {
   const details = $("recovery-details");
-  details.innerHTML = weekDates(start).filter((date) => expectedForDate(date) > 0).map((date) => `<tr><td>${formatLongDate(date)}</td><td>${isRecoveryDate(date, start) ? formatMinutes(getRecoveryEarnedForDate(date)) : "—"}</td></tr>`).join("");
+  details.innerHTML = weekDates(start).filter((date) => expectedForDate(date) > 0).map((date) => `<tr><td>${formatLongDate(date)}</td><td>${getRecoveryExpectedForDate(date) ? formatMinutes(getRecoveryExpectedForDate(date)) : "—"}</td><td>${isRecoveryDate(date, start) ? formatMinutes(getRecoveryEarnedForDate(date)) : "—"}</td></tr>`).join("");
 }
 function renderWeeksTable() {
   const weeks = getMonthWeeks();
