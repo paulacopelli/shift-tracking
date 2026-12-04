@@ -124,6 +124,7 @@
           <div class="progress-track"><div class="progress-bar" id="week-progress"></div></div>
           <p class="helper" id="week-helper">Registra tus turnos para ver el balance.</p>
           <div class="week-days" id="week-days"></div>
+          <div class="chart-legend"><span><i class="chart-swatch normal"></i>Jornada normal</span><span><i class="chart-swatch recovery"></i>Recuperación</span></div>
           <div class="recovery-controls">
             <button class="button button-ghost" id="toggle-recovery" type="button" aria-pressed="false">Activar recuperación</button>
             <label for="recovery-goal">Día libre a recuperar</label>
@@ -131,8 +132,16 @@
               <option value="540">9 h · lunes a jueves</option>
               <option value="480">8 h · viernes</option>
             </select>
+            <label for="recovery-start">Desde</label>
+            <input id="recovery-start" type="date">
+            <label for="recovery-end">Hasta</label>
+            <input id="recovery-end" type="date">
             <p id="recovery-progress" aria-live="polite">00:00 recuperadas de 09:00.</p>
-            <small>Al activar una semana, el objetivo suma 30 min por día hábil, hasta completar el día.</small>
+            <small>Define el período de días hábiles en el que se recupera el día libre. Se asignan 30 min por día, hasta completar el objetivo.</small>
+          </div>
+          <div class="recovery-detail">
+            <h3>Horas recuperadas por día</h3>
+            <div class="table-wrap"><table><thead><tr><th>Día</th><th>Asignadas</th><th>Recuperadas</th></tr></thead><tbody id="recovery-details"></tbody></table></div>
           </div>
           <div class="rule-note">
             <span>i</span>

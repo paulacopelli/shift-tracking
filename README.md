@@ -15,7 +15,8 @@ Calculadora web estática para registrar turnos y controlar el cumplimiento de u
 - Balance semanal navegable, balance mensual, horas extra no remuneradas y alerta de descuento desde 59 minutos faltantes.
 - El resumen mensual sólo incluye fechas del mes seleccionado; el resumen semanal conserva la semana completa aunque cruce de mes.
 - Los excedentes de una semana compensan primero los faltantes registrados de esa misma semana. Luego, los faltantes netos se acumulan por mes y se muestran como descuento estimado al alcanzar 59 minutos.
-- El modo de recuperación semanal agrega 30 minutos por día hábil al objetivo, hasta acumular las 8 horas de un viernes o las 9 horas de otro día. La semana y la duración elegida se conservan en el respaldo JSON.
+- El modo de recuperación semanal permite definir un día de inicio y uno de fin. Dentro de ese período agrega 30 minutos por día hábil al objetivo, hasta acumular las 8 horas de un viernes o las 9 horas de otro día.
+- El seguimiento semanal incluye un detalle día a día de las horas asignadas y efectivamente recuperadas. En el gráfico diario, la recuperación se identifica con un color diferente al de la jornada normal.
 - Persistencia automática en `localStorage` del navegador.
 - Exportación mensual en `JSON` (para versionar en GitHub) y `CSV` (compatible con Excel).
 - Importación de un JSON previamente exportado para continuar el registro en otro dispositivo.
@@ -45,5 +46,5 @@ El almacenamiento local de cada navegador es independiente: registrar un turno e
 - Los sábados y domingos no agregan horas esperadas.
 - Las licencias y comisiones computan para el cumplimiento semanal, sin sumarse a las horas efectivamente trabajadas.
 - Los faltantes de jornadas registradas se compensan con los excedentes registrados de su misma semana; los faltantes netos restantes se acumulan por mes. Se muestran desde 59 minutos, por lo que déficits menores pueden sumarse entre sí durante el mes.
-- En una semana marcada para recuperar un feriado, el objetivo aumenta 30 minutos por día hábil. Los extras netos de las semanas marcadas se acumulan hasta completar 8 horas (viernes) o 9 horas (otro día).
+- En una semana marcada para recuperar un día libre programado, el objetivo aumenta 30 minutos por cada día hábil incluido entre las fechas de inicio y fin. Los extras netos de las semanas marcadas se acumulan hasta completar 8 horas (viernes) o 9 horas (otro día).
 - Las horas por encima del objetivo se muestran como extra, pero no se agregan a una remuneración.

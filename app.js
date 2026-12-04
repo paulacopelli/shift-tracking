@@ -30,6 +30,18 @@ function creditedMinutes(date, shift, expected = expectedForDate(date)) {
   return shiftMinutes(shift);
 }
 function isRecoveryWeek(start) { return Boolean(weekModes[dateKey(start)]?.enabled ?? weekModes[dateKey(start)]); }
+function recoveryMode(start) { const mode = weekModes[dateKey(start)]; return mode && typeof mode === "object" ? mode : {}; }
+function recoveryRange(start) {
+  const dates = weekDates(start).filter((date) => expectedForDate(date) > 0);
+  const mode = recoveryMode(start);
+  const rangeStart = mode.startDate && dateKey(dates[0]) <= mode.startDate && mode.startDate <= dateKey(dates[dates.length - 1]) ? parseDateKey(mode.startDate) : dates[0];
+  const rangeEnd = mode.endDate && dateKey(dates[0]) <= mode.endDate && mode.endDate <= dateKey(dates[dates.length - 1]) ? parseDateKey(mode.endDate) : dates[dates.length - 1];
+  return { start: rangeStart, end: rangeEnd };
+}
+function isRecoveryDate(date, start = getWeekStart(date)) {
+  const range = recoveryRange(start);
+  return dateKey(date) >= dateKey(range.start) && dateKey(date) <= dateKey(range.end);
+}
 function getRecordedDayBalance(date, includeRecovery = false) {
   const shift = shifts[dateKey(date)];
   if (!shift) return null;
@@ -50,11 +62,10 @@ function recoveryEarnedBefore(start) {
 }
 function recoveryExtraForDate(date) {
   const start = getWeekStart(date);
-  if (!isRecoveryWeek(start) || expectedForDate(date) === 0) return 0;
+  if (!isRecoveryWeek(start) || expectedForDate(date) === 0 || !isRecoveryDate(date, start)) return 0;
   let remaining = recoveryGoalMinutes - recoveryEarnedBefore(start);
   if (remaining <= 0) return 0;
-  for (const day of weekDates(start)) {
-    if (expectedForDate(day) === 0) continue;
+  for (const day of weekDates(start).filter((item) => isRecoveryDate(item, start))) {
     const extra = Math.min(RECOVERY_PER_DAY, remaining);
     if (dateKey(day) === dateKey(date)) return extra;
     remaining -= extra;
@@ -63,6 +74,10 @@ function recoveryExtraForDate(date) {
   return 0;
 }
 function getDailyExpected(date) { return expectedForDate(date) + recoveryExtraForDate(date); }
+function getRecoveryEarnedForDate(date) {
+  const balance = getRecordedDayBalance(date, false);
+  return balance === null ? 0 : Math.min(recoveryExtraForDate(date), Math.max(0, balance));
+}
 function getWeekTarget(start) { return weekDates(start).reduce((total, date) => total + getDailyExpected(date), 0); }
 function getWeekCredited(start) {
   return weekDates(start).reduce((total, date) => total + creditedMinutes(date, shifts[dateKey(date)], getDailyExpected(date)), 0);
@@ -172,7 +187,14 @@ function renderWeek() {
   $("recovery-goal").value = String(recoveryGoalMinutes);
   const recovered = recoveryProgress();
   $("recovery-progress").textContent = recovered >= recoveryGoalMinutes ? "Objetivo de recuperación alcanzado." : `${formatMinutes(recovered)} recuperadas de ${formatMinutes(recoveryGoalMinutes)}.`;
-  $("week-days").innerHTML = dates.map((date) => { const shift = shifts[dateKey(date)]; const mins = shiftMinutes(shift); const creditedDay = creditedMinutes(date, shift, getDailyExpected(date)); const expected = getDailyExpected(date); const label = new Intl.DateTimeFormat("es-AR", { weekday: "short" }).format(date).replace(".", "").slice(0, 3).toUpperCase(); return `<div class="week-day"><span class="weekday">${label}</span><span class="bar"><i style="width:${expected ? Math.min(100, creditedDay / expected * 100) : creditedDay ? 100 : 0}%"></i></span><span class="hours">${shift?.commission ? "COM" : shift?.holiday ? "FER" : shift?.online ? "ONL" : shift?.leave ? "LIC" : mins ? formatMinutes(mins) : "—"}</span></div>`; }).join("");
+  const range = recoveryRange(start);
+  $("recovery-start").value = dateKey(range.start); $("recovery-end").value = dateKey(range.end);
+  $("week-days").innerHTML = dates.map((date) => { const shift = shifts[dateKey(date)]; const mins = shiftMinutes(shift); const creditedDay = creditedMinutes(date, shift, getDailyExpected(date)); const expected = expectedForDate(date); const recoveryExpected = recoveryExtraForDate(date); const normalWidth = expected ? Math.min(100, creditedDay / (expected + recoveryExpected) * 100) : creditedDay ? 100 : 0; const recoveryWidth = recoveryExpected ? Math.min(100 - normalWidth, getRecoveryEarnedForDate(date) / (expected + recoveryExpected) * 100) : 0; const label = new Intl.DateTimeFormat("es-AR", { weekday: "short" }).format(date).replace(".", "").slice(0, 3).toUpperCase(); return `<div class="week-day"><span class="weekday">${label}</span><span class="bar"><i style="width:${normalWidth}%"></i><b style="width:${recoveryWidth}%"></b></span><span class="hours">${shift?.commission ? "COM" : shift?.holiday ? "FER" : shift?.online ? "ONL" : shift?.leave ? "LIC" : mins ? formatMinutes(mins) : "—"}</span></div>`; }).join("");
+  renderRecoveryDetails(start);
+}
+function renderRecoveryDetails(start) {
+  const details = $("recovery-details");
+  details.innerHTML = weekDates(start).filter((date) => expectedForDate(date) > 0).map((date) => `<tr><td>${formatLongDate(date)}</td><td>${isRecoveryDate(date, start) ? formatMinutes(recoveryExtraForDate(date)) : "—"}</td><td>${getRecoveryEarnedForDate(date) ? formatMinutes(getRecoveryEarnedForDate(date)) : "00:00"}</td></tr>`).join("");
 }
 function renderWeeksTable() {
   const weeks = getMonthWeeks();
@@ -184,7 +206,7 @@ function openDialog(date) {
   $("start-time").value = shift?.start || DEFAULT_START; $("end-time").value = shift?.end || (expected === 540 ? "18:00" : expected === 480 ? "17:00" : "18:00"); $("leave-type").value = shift?.leave || (shift?.off ? "full" : ""); $("commission").checked = Boolean(shift?.commission); $("holiday").checked = Boolean(shift?.holiday); $("online").checked = Boolean(shift?.online); $("authorized-early-departure").checked = Boolean(shift?.authorizedEarlyDeparture); $("shift-dialog").showModal();
 }
 function exportMonth() {
-  const payload = { month: `${activeMonth.getFullYear()}-${pad(activeMonth.getMonth() + 1)}`, exportedAt: new Date().toISOString(), weeklyTargetMinutes: WORK_WEEK, recoveryGoalMinutes, weekModes: Object.fromEntries(getMonthWeeks().filter(isRecoveryWeek).map((start) => [dateKey(start), weekModes[dateKey(start)]])), shifts: monthDates().filter((date) => shifts[dateKey(date)]).map((date) => ({ date: dateKey(date), ...shifts[dateKey(date)] })) };
+  const payload = { month: `${activeMonth.getFullYear()}-${pad(activeMonth.getMonth() + 1)}`, exportedAt: new Date().toISOString(), weeklyTargetMinutes: WORK_WEEK, recoveryGoalMinutes, weekModes: Object.fromEntries(getMonthWeeks().filter(isRecoveryWeek).map((start) => [dateKey(start), recoveryMode(start)])), shifts: monthDates().filter((date) => shifts[dateKey(date)]).map((date) => ({ date: dateKey(date), ...shifts[dateKey(date)] })) };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `turnario-${payload.month}.json`; link.click(); URL.revokeObjectURL(link.href);
   const csv = ["Fecha,Ingreso,Salida,Horas,Estado,Observaciones", ...payload.shifts.map((shift) => `${shift.date},${shift.commission || shift.leave || shift.holiday || shift.online ? "" : shift.start},${shift.commission || shift.leave || shift.holiday || shift.online ? "" : shift.end},${formatMinutes(shiftMinutes(shift))},${shift.commission ? "Comisión de servicio" : shift.holiday ? "Feriado" : shift.online ? "Día online" : shift.leave ? `Licencia ${shift.leave}` : shift.authorizedEarlyDeparture ? "Salida anticipada autorizada" : "Trabajado"},"${(shift.note || "").replaceAll('"', '""')}"`)].join("\n"); const csvLink = document.createElement("a"); csvLink.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" })); csvLink.download = `turnario-${payload.month}.csv`; csvLink.click(); URL.revokeObjectURL(csvLink.href); showToast("Mes exportado en JSON y CSV");
   localStorage.setItem(`turnario-exported-${payload.month}`, "true"); renderBackupReminder();
@@ -206,10 +228,25 @@ $("weeks-table").addEventListener("click", (event) => {
 $("toggle-recovery").addEventListener("click", () => {
   const key = dateKey(getWeekStart(selectedWeek));
   if (isRecoveryWeek(selectedWeek)) delete weekModes[key];
-  else weekModes[key] = { enabled: true };
+  else {
+    const dates = weekDates(selectedWeek).filter((date) => expectedForDate(date) > 0);
+    weekModes[key] = { enabled: true, startDate: dateKey(dates[0]), endDate: dateKey(dates[dates.length - 1]) };
+  }
   saveWeekModes();
   render();
 });
+$("recovery-start").addEventListener("change", (event) => updateRecoveryRange("startDate", event.target.value));
+$("recovery-end").addEventListener("change", (event) => updateRecoveryRange("endDate", event.target.value));
+function updateRecoveryRange(field, value) {
+  const start = getWeekStart(selectedWeek); const dates = weekDates(start).filter((date) => expectedForDate(date) > 0); const mode = recoveryMode(start);
+  const nextValue = /^\d{4}-\d{2}-\d{2}$/.test(value) && dates.some((date) => dateKey(date) === value) ? value : dateKey(field === "startDate" ? dates[0] : dates[dates.length - 1]);
+  const nextMode = { ...mode, enabled: true, [field]: nextValue };
+  const rangeStart = field === "startDate" ? nextValue : (nextMode.startDate || dateKey(dates[0]));
+  const rangeEnd = field === "endDate" ? nextValue : (nextMode.endDate || dateKey(dates[dates.length - 1]));
+  if (rangeStart > rangeEnd) { showToast("El inicio no puede ser posterior al fin"); renderWeek(); return; }
+  weekModes[dateKey(start)] = nextMode;
+  saveWeekModes(); render();
+}
 $("recovery-goal").addEventListener("change", (event) => {
   recoveryGoalMinutes = Number(event.target.value) === 480 ? 480 : 540;
   localStorage.setItem(RECOVERY_GOAL_KEY, String(recoveryGoalMinutes));
@@ -218,7 +255,7 @@ $("recovery-goal").addEventListener("change", (event) => {
 $("online-button").addEventListener("click", () => { const today = new Date(); activeMonth = new Date(today.getFullYear(), today.getMonth(), 1); shifts[dateKey(today)] = { start: "", end: "", leave: "", commission: false, holiday: false, online: true, authorizedEarlyDeparture: false }; saveShifts(); render(); showToast("Día online agregado"); });
 $("export-button").addEventListener("click", exportMonth); $("import-button").addEventListener("click", () => $("import-input").click());
 $("reminder-export").addEventListener("click", exportMonth); $("reminder-dismiss").addEventListener("click", () => { localStorage.setItem(`turnario-reminder-dismissed-${monthCode(activeMonth)}`, "true"); $("backup-reminder").hidden = true; });
-$("import-input").addEventListener("change", (event) => { const file = event.target.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const data = JSON.parse(reader.result); (data.shifts || []).forEach((shift) => { shifts[shift.date] = { start: shift.start || "", end: shift.end || "", off: Boolean(shift.off), leave: shift.leave || "", commission: Boolean(shift.commission), holiday: Boolean(shift.holiday), online: Boolean(shift.online), authorizedEarlyDeparture: Boolean(shift.authorizedEarlyDeparture), note: shift.note || "" }; }); if (data.weekModes && typeof data.weekModes === "object" && !Array.isArray(data.weekModes)) Object.entries(data.weekModes).forEach(([key, mode]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(key) && (mode === true || mode?.enabled)) weekModes[key] = { enabled: true }; }); if (data.recoveryGoalMinutes === 480 || data.recoveryGoalMinutes === 540) { recoveryGoalMinutes = data.recoveryGoalMinutes; localStorage.setItem(RECOVERY_GOAL_KEY, String(recoveryGoalMinutes)); } if (/^\d{4}-\d{2}$/.test(data.month)) { const [year, month] = data.month.split("-").map(Number); activeMonth = new Date(year, month - 1, 1); } saveShifts(); saveWeekModes(); render(); showToast("Registros importados correctamente"); } catch { showToast("No se pudo leer el archivo JSON"); } }; reader.readAsText(file); event.target.value = ""; });
+$("import-input").addEventListener("change", (event) => { const file = event.target.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const data = JSON.parse(reader.result); (data.shifts || []).forEach((shift) => { shifts[shift.date] = { start: shift.start || "", end: shift.end || "", off: Boolean(shift.off), leave: shift.leave || "", commission: Boolean(shift.commission), holiday: Boolean(shift.holiday), online: Boolean(shift.online), authorizedEarlyDeparture: Boolean(shift.authorizedEarlyDeparture), note: shift.note || "" }; }); if (data.weekModes && typeof data.weekModes === "object" && !Array.isArray(data.weekModes)) Object.entries(data.weekModes).forEach(([key, mode]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(key) && (mode === true || mode?.enabled)) weekModes[key] = typeof mode === "object" ? { enabled: true, startDate: mode.startDate, endDate: mode.endDate } : { enabled: true }; }); if (data.recoveryGoalMinutes === 480 || data.recoveryGoalMinutes === 540) { recoveryGoalMinutes = data.recoveryGoalMinutes; localStorage.setItem(RECOVERY_GOAL_KEY, String(recoveryGoalMinutes)); } if (/^\d{4}-\d{2}$/.test(data.month)) { const [year, month] = data.month.split("-").map(Number); activeMonth = new Date(year, month - 1, 1); } saveShifts(); saveWeekModes(); render(); showToast("Registros importados correctamente"); } catch { showToast("No se pudo leer el archivo JSON"); } }; reader.readAsText(file); event.target.value = ""; });
 $("shift-form").addEventListener("submit", (event) => { event.preventDefault(); const key = $("dialog-date-value").value; const leave = $("leave-type").value; const commission = $("commission").checked; const holiday = $("holiday").checked; const online = $("online").checked; const authorizedEarlyDeparture = $("authorized-early-departure").checked; shifts[key] = { start: $("start-time").value, end: $("end-time").value, leave: commission || holiday || online ? "" : leave, commission: commission && !holiday && !online, holiday: holiday && !online, online, authorizedEarlyDeparture: commission || holiday || online || leave ? false : authorizedEarlyDeparture }; saveShifts(); $("shift-dialog").close(); render(); showToast("Turno guardado"); });
 $("clear-shift").addEventListener("click", () => { if (selectedDate) delete shifts[dateKey(selectedDate)]; saveShifts(); $("shift-dialog").close(); render(); showToast("Registro borrado"); });
 render();
