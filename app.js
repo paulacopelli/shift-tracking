@@ -53,11 +53,7 @@ function getRecoveryEarnedForWeek(start) {
     const balance = getRecordedDayBalance(date);
     return total + (balance ?? 0);
   }, 0);
-  return Math.max(0, net);
-}
-function recoveryEarnedBefore(start) {
-  return Object.keys(weekModes).filter((key) => key < dateKey(start) && isRecoveryWeek(parseDateKey(key))).sort()
-    .reduce((total, key) => Math.min(recoveryGoalMinutes, total + getRecoveryEarnedForWeek(parseDateKey(key))), 0);
+  return Math.min(recoveryGoalMinutes, Math.max(0, net));
 }
 function getDailyExpected(date) { return expectedForDate(date); }
 function getRecoveryEarnedForDate(date) {
@@ -113,10 +109,6 @@ function getMonthResidualDeficit() {
     });
     return total;
   }, 0);
-}
-function recoveryProgress() {
-  return Object.keys(weekModes).filter((key) => isRecoveryWeek(parseDateKey(key))).sort()
-    .reduce((total, key) => Math.min(recoveryGoalMinutes, total + getRecoveryEarnedForWeek(parseDateKey(key))), 0);
 }
 function statusLabel(date, shift, minutes) {
   if (!shift) return date.getDay() === 0 || date.getDay() === 6 ? "LIBRE" : "—";
@@ -175,7 +167,7 @@ function renderWeek() {
   $("toggle-recovery").textContent = isRecoveryWeek(start) ? "Desactivar recuperación" : "Activar recuperación";
   $("toggle-recovery").setAttribute("aria-pressed", String(isRecoveryWeek(start)));
   $("recovery-goal").value = String(recoveryGoalMinutes);
-  const recovered = recoveryProgress();
+  const recovered = getRecoveryEarnedForWeek(start);
   $("recovery-progress").textContent = recovered >= recoveryGoalMinutes ? "Objetivo de recuperación alcanzado." : `${formatMinutes(recovered)} recuperadas de ${formatMinutes(recoveryGoalMinutes)}.`;
   const range = recoveryRange(start);
   $("recovery-start").value = dateKey(range.start); $("recovery-end").value = dateKey(range.end);
