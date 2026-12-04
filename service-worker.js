@@ -1,4 +1,4 @@
-const CACHE_NAME = "turnario-v5";
+const CACHE_NAME = "turnario-v6";
 const APP_ASSETS = [
   "./",
   "./index.html",
